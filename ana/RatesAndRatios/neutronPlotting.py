@@ -51,7 +51,8 @@ PT1101_GAIN = 1.0388
 PT1101_OFFSET = 0.589
 PT1101_TARGET_DROP_BAR = 0.07
 
-SIM_DOME_Z_THRESHOLD_MM = 591
+# G4 sim z = image z + 596.42 mm, so the data dome cut (z > -30 mm) is z > 566.42 mm here
+SIM_DOME_Z_THRESHOLD_MM = 566.42
 
 # drip cut then dome cut
 DOME_Z_THRESHOLD_CM_PRE = 6
@@ -2260,7 +2261,7 @@ def plot_combined_multiplicity_comparison(groupsWithCut, groupsWithoutCut, savep
 # same grid-of-thresholds layout as plot_combined_multiplicity_comparison() above, but a single
 # series (no cut/no-cut pairing) -- pulls the standalone data for just one side out on its own
 def plot_combined_multiplicity_single(groups, savepath, negLnLByGroup, chi2ByGroup, sourceLabel,
-                                       groupsPerRow=4, showPerGroupStats=False):
+                                       groupsPerRow=4, showPerGroupStats=False, banner=None):
     binLabels = rebinnedBinLabels
     numBins = len(binLabels)
     barWidth = 1.0
@@ -2328,14 +2329,31 @@ def plot_combined_multiplicity_single(groups, savepath, negLnLByGroup, chi2ByGro
     fig.supylabel("Rate [count/min]", fontsize=16)
     axes[-1].set_xlabel("Bubble Multiplicity", fontsize=12, labelpad=28)
 
+    dataHandle = axes[0].errorbar([], [], yerr=[], fmt='o', color='red', ecolor='red',
+                                   markersize=3, elinewidth=1, capsize=2, label='Data (Source ON - OFF)')
     legendHandles = [
-        plt.Line2D([0], [0], marker='o', linestyle='', color='red', label='Data (Source ON - OFF)'),
+        dataHandle,
         plt.Rectangle((0, 0), 1, 1, facecolor='lightblue', edgecolor='steelblue', label='Source MC'),
     ]
-    fig.legend(handles=legendHandles, loc='upper center', ncol=2, fontsize=9, bbox_to_anchor=(0.5, 1.0))
+    fig.legend(handles=legendHandles, loc='upper center', ncol=2, fontsize=9, bbox_to_anchor=(0.5, 0.97),
+               frameon=False)
+    # "SBC Data" in the top pane, in the headroom under the threshold labels. "stacked": two lines (S and D aligned), set toward the right and
+    # kept inside the 3rd column, clear of its dashed separator. "boxed": one line spanning the 2nd and 3rd columns,
+    # on a semi-opaque white background that dims the separator behind it
+    bannerArgs = dict(transform=axes[0].get_xaxis_transform(), color="purple", fontsize=18,
+                      va='center', zorder=3)
+    if banner == "stacked":
+        axes[0].text(axes[0].get_xlim()[1] - 0.5, 0.775, "SBC\nData", ha='right', multialignment='left',
+                     linespacing=1.0, **{**bannerArgs, "fontsize": 16})
+    elif banner == "boxed":
+        axes[0].text(1.5 * (numBins + gap) + (numBins - 1) / 2, 0.79, "SBC Data", ha='center',
+                     bbox=dict(facecolor='white', alpha=0.75, edgecolor='none', pad=2), **bannerArgs)
 
     fig.tight_layout()
-    fig.subplots_adjust(hspace=0.15, top=0.9 if nRows == 1 else 0.92)
+    # reserve a fixed ~0.8in strip for the legend regardless of nRows -- a fraction like 0.92 shrinks
+    # in absolute terms as the figure gets taller, which left too little room and let the legend overlap
+    # the title for the 1-row case (combinedMultiplicityFinal.pdf)
+    fig.subplots_adjust(hspace=0.15, top=1 - 0.8 / (3.2 * nRows))
 
     fig.savefig(savepath, bbox_inches="tight")
     plt.close(fig)
@@ -2850,11 +2868,12 @@ for pipelineName, pipelineGroups, simCut, cornerLabel, debugLabel in COMBINED_PI
 # final paper version -- dome cut, no "w/ dome cut" line in the corner label, and the two highest
 # threshold groups (1.91 and 3.10 keV) dropped; groups are sorted by seitz, so that's the tail
 finalNegLnL, finalChi2 = combinedStats["WithDomeCut"]
-plot_combined_multiplicity_single(
-    groupsWithDomeCut[FINAL_PLOT_SLICE], savepath=output_path("comparison", "combinedMultiplicityFinal.pdf"),
-    negLnLByGroup=finalNegLnL[FINAL_PLOT_SLICE], chi2ByGroup=finalChi2[FINAL_PLOT_SLICE],
-    sourceLabel=r'$^{252}$Cf Source', groupsPerRow=3,
-)
+for finalSuffix, banner in [("", None), ("_stacked", "stacked"), ("_boxed", "boxed")]:
+    plot_combined_multiplicity_single(
+        groupsWithDomeCut[FINAL_PLOT_SLICE], savepath=output_path("comparison", f"combinedMultiplicityFinal{finalSuffix}.pdf"),
+        negLnLByGroup=finalNegLnL[FINAL_PLOT_SLICE], chi2ByGroup=finalChi2[FINAL_PLOT_SLICE],
+        sourceLabel=r'$^{252}$Cf Source', groupsPerRow=3, banner=banner,
+    )
 
 """
 SINGLE THRESHOLD RATES WITH AND WITHOUT THEORETICAL THRESHOLD
