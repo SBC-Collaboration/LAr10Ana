@@ -1,0 +1,371 @@
+{
+ "turns": [
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 1 of 3, with the correct answer]"
+    },
+    {
+     "type": "text",
+     "text": "Camera 1 full view:"
+    },
+    {
+     "type": "image",
+     "file": "img000.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 2 full view:"
+    },
+    {
+     "type": "image",
+     "file": "img001.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 3 full view:"
+    },
+    {
+     "type": "image",
+     "file": "img002.png"
+    },
+    {
+     "type": "text",
+     "text": "Bubble centres (full-image pixels):\nC1-B0: x=569.0, y=306.0\nC1-B1: x=526.0, y=395.0\nC2-B0: x=717.0, y=313.0\nC2-B1: x=783.0, y=380.0\nC3-B0: x=600.0, y=523.0\nC3-B1: x=653.0, y=521.0"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C1-B0:"
+    },
+    {
+     "type": "image",
+     "file": "img003.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C1-B1:"
+    },
+    {
+     "type": "image",
+     "file": "img004.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C2-B0:"
+    },
+    {
+     "type": "image",
+     "file": "img005.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C2-B1:"
+    },
+    {
+     "type": "image",
+     "file": "img006.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C3-B0:"
+    },
+    {
+     "type": "image",
+     "file": "img007.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C3-B1:"
+    },
+    {
+     "type": "image",
+     "file": "img008.png"
+    },
+    {
+     "type": "text",
+     "text": "Return at most 2 matches."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"matches\": [[\"C1-B1\", \"C2-B0\", \"C3-B1\"], [\"C1-B0\", \"C2-B1\", \"C3-B0\"]]}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 2 of 3, with the correct answer]"
+    },
+    {
+     "type": "text",
+     "text": "Camera 1 full view:"
+    },
+    {
+     "type": "image",
+     "file": "img009.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 2 full view:"
+    },
+    {
+     "type": "image",
+     "file": "img010.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 3 full view:"
+    },
+    {
+     "type": "image",
+     "file": "img011.png"
+    },
+    {
+     "type": "text",
+     "text": "Bubble centres (full-image pixels):\nC1-B0: x=505.0, y=269.0\nC1-B1: x=565.0, y=331.0\nC1-B2: x=526.0, y=395.0\nC2-B0: x=787.0, y=383.0\nC2-B1: x=664.0, y=429.0\nC2-B2: x=717.0, y=313.0\nC3-B0: x=653.0, y=521.0\nC3-B1: x=514.0, y=424.0\nC3-B2: x=520.0, y=540.0"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C1-B0:"
+    },
+    {
+     "type": "image",
+     "file": "img012.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C1-B1:"
+    },
+    {
+     "type": "image",
+     "file": "img013.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C1-B2:"
+    },
+    {
+     "type": "image",
+     "file": "img014.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C2-B0:"
+    },
+    {
+     "type": "image",
+     "file": "img015.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C2-B1:"
+    },
+    {
+     "type": "image",
+     "file": "img016.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C2-B2:"
+    },
+    {
+     "type": "image",
+     "file": "img017.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C3-B0:"
+    },
+    {
+     "type": "image",
+     "file": "img018.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C3-B1:"
+    },
+    {
+     "type": "image",
+     "file": "img019.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C3-B2:"
+    },
+    {
+     "type": "image",
+     "file": "img020.png"
+    },
+    {
+     "type": "text",
+     "text": "Return at most 3 matches."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"matches\": [[\"C1-B0\", \"C2-B0\", \"C3-B2\"], [\"C1-B1\", \"C2-B1\", \"C3-B1\"], [\"C1-B2\", \"C2-B2\", \"C3-B0\"]]}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 3 of 3, with the correct answer]"
+    },
+    {
+     "type": "text",
+     "text": "Camera 1 full view:"
+    },
+    {
+     "type": "image",
+     "file": "img021.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 2 full view:"
+    },
+    {
+     "type": "image",
+     "file": "img022.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 3 full view:"
+    },
+    {
+     "type": "image",
+     "file": "img023.png"
+    },
+    {
+     "type": "text",
+     "text": "Bubble centres (full-image pixels):\nC1-B0: x=586.0, y=403.0\nC1-B1: x=526.0, y=395.0\nC1-B2: x=564.0, y=430.0\nC1-B3: x=565.0, y=331.0\nC2-B0: x=580.0, y=384.0\nC2-B1: x=717.0, y=313.0\nC2-B2: x=664.0, y=429.0\nC2-B3: x=674.0, y=363.0\nC3-B0: x=596.0, y=396.0\nC3-B1: x=514.0, y=424.0\nC3-B2: x=644.0, y=451.0\nC3-B3: x=653.0, y=521.0"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C1-B0:"
+    },
+    {
+     "type": "image",
+     "file": "img024.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C1-B1:"
+    },
+    {
+     "type": "image",
+     "file": "img025.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C1-B2:"
+    },
+    {
+     "type": "image",
+     "file": "img026.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C1-B3:"
+    },
+    {
+     "type": "image",
+     "file": "img027.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C2-B0:"
+    },
+    {
+     "type": "image",
+     "file": "img028.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C2-B1:"
+    },
+    {
+     "type": "image",
+     "file": "img029.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C2-B2:"
+    },
+    {
+     "type": "image",
+     "file": "img030.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C2-B3:"
+    },
+    {
+     "type": "image",
+     "file": "img031.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C3-B0:"
+    },
+    {
+     "type": "image",
+     "file": "img032.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C3-B1:"
+    },
+    {
+     "type": "image",
+     "file": "img033.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C3-B2:"
+    },
+    {
+     "type": "image",
+     "file": "img034.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet C3-B3:"
+    },
+    {
+     "type": "image",
+     "file": "img035.png"
+    },
+    {
+     "type": "text",
+     "text": "Return at most 4 matches."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"matches\": [[\"C1-B2\", \"C2-B0\", \"C3-B0\"], [\"C1-B3\", \"C2-B2\", \"C3-B1\"], [\"C1-B1\", \"C2-B1\", \"C3-B3\"], [\"C1-B0\", \"C2-B3\", \"C3-B2\"]]}"
+    }
+   ]
+  }
+ ],
+ "prefix_hash": "113aa100a6856ec9"
+}

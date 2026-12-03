@@ -1,0 +1,161 @@
+{
+ "turns": [
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 1 of 6, with the correct answer]"
+    },
+    {
+     "type": "image",
+     "file": "img000.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 1. Find all bubbles and return their bounding boxes."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"bubbles\": [{\"box\": [487, 252, 524, 288]}]}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 2 of 6, with the correct answer]"
+    },
+    {
+     "type": "image",
+     "file": "img001.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 3. Find all bubbles and return their bounding boxes."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"bubbles\": [{\"box\": [555, 378, 610, 411]}]}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 3 of 6, with the correct answer]"
+    },
+    {
+     "type": "image",
+     "file": "img002.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 2. Find all bubbles and return their bounding boxes."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"bubbles\": [{\"box\": [408, 413, 437, 440]}]}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 4 of 6, with the correct answer]"
+    },
+    {
+     "type": "image",
+     "file": "img003.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 2. Find all bubbles and return their bounding boxes."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"bubbles\": []}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 5 of 6, with the correct answer]"
+    },
+    {
+     "type": "image",
+     "file": "img004.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 3. Find all bubbles and return their bounding boxes."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"bubbles\": [{\"box\": [524, 345, 572, 379]}, {\"box\": [555, 378, 610, 411]}, {\"box\": [580, 501, 614, 538]}]}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 6 of 6, with the correct answer]"
+    },
+    {
+     "type": "image",
+     "file": "img005.png"
+    },
+    {
+     "type": "text",
+     "text": "Camera 1. Find all bubbles and return their bounding boxes."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"bubbles\": [{\"box\": [631, 324, 665, 361]}, {\"box\": [552, 289, 585, 325]}]}"
+    }
+   ]
+  }
+ ],
+ "prefix_hash": "fe222921eb1876b6"
+}

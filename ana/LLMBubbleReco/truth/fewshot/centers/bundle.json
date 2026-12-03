@@ -1,0 +1,157 @@
+{
+ "turns": [
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 1 of 4, with the correct answer]"
+    },
+    {
+     "type": "text",
+     "text": "Snippet S0:"
+    },
+    {
+     "type": "image",
+     "file": "img000.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet S1:"
+    },
+    {
+     "type": "image",
+     "file": "img001.png"
+    },
+    {
+     "type": "text",
+     "text": "Return the bubble centre for each snippet."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"centers\": [{\"id\": \"S0\", \"x\": 712.0, \"y\": 421.0}, {\"id\": \"S1\", \"x\": 666.0, \"y\": 260.0}]}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 2 of 4, with the correct answer]"
+    },
+    {
+     "type": "text",
+     "text": "Snippet S0:"
+    },
+    {
+     "type": "image",
+     "file": "img002.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet S1:"
+    },
+    {
+     "type": "image",
+     "file": "img003.png"
+    },
+    {
+     "type": "text",
+     "text": "Return the bubble centre for each snippet."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"centers\": [{\"id\": \"S0\", \"x\": 508.0, \"y\": 278.0}, {\"id\": \"S1\", \"x\": 651.0, \"y\": 246.0}]}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 3 of 4, with the correct answer]"
+    },
+    {
+     "type": "text",
+     "text": "Snippet S0:"
+    },
+    {
+     "type": "image",
+     "file": "img004.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet S1:"
+    },
+    {
+     "type": "image",
+     "file": "img005.png"
+    },
+    {
+     "type": "text",
+     "text": "Return the bubble centre for each snippet."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"centers\": [{\"id\": \"S0\", \"x\": 422.0, \"y\": 394.0}, {\"id\": \"S1\", \"x\": 482.0, \"y\": 501.0}]}"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "[Worked example 4 of 4, with the correct answer]"
+    },
+    {
+     "type": "text",
+     "text": "Snippet S0:"
+    },
+    {
+     "type": "image",
+     "file": "img006.png"
+    },
+    {
+     "type": "text",
+     "text": "Snippet S1:"
+    },
+    {
+     "type": "image",
+     "file": "img007.png"
+    },
+    {
+     "type": "text",
+     "text": "Return the bubble centre for each snippet."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"centers\": [{\"id\": \"S0\", \"x\": 668.0, \"y\": 248.0}, {\"id\": \"S1\", \"x\": 475.0, \"y\": 493.0}]}"
+    }
+   ]
+  }
+ ],
+ "prefix_hash": "437efd5674e7a765"
+}
