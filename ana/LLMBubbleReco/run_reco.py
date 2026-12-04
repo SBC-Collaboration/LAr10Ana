@@ -32,7 +32,7 @@ import steps
 import training as T
 from camera_model import CameraModel
 from llm_client import BudgetExceeded, LLMClient
-from subscription_client import SubscriptionClient, cli_model
+from subscription_client import NotLoggedIn, SubscriptionClient, cli_model
 
 NB, NM, NS = 16, 64, 4
 CAMS = (1, 2, 3)
@@ -244,7 +244,11 @@ def main():
         if os.path.exists(p):
             os.remove(p)  # Writer appends to an existing file
     evs = parse_events(a.events, io.list_events(a.rundir))
-    r = Reco(a)
+    try:
+        r = Reco(a)
+    except NotLoggedIn as e:
+        print(f"{run}: {e}")
+        return 1
     w = Writer(a.out, [c[0] for c in COLUMNS], [c[1] for c in COLUMNS], [c[2] for c in COLUMNS])
     print(f"{run}: {len(evs)} events -> {a.out}  (center={a.center}, downselect={a.downselect}, "
           f"train={a.train}, billing={a.billing}, models={r.models})")
@@ -253,7 +257,7 @@ def main():
         try:
             res = r.process_event(a.rundir, ev)
         except BudgetExceeded as e:
-            print(f"  budget / usage limit reached ({e}); stopping")
+            print(f"  stopping: {type(e).__name__}: {e}")
             break
         if not res:
             continue

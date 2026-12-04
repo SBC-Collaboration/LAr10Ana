@@ -23,7 +23,10 @@ cd /exp/e961/app/users/gputnam/LAr10Ana && source setup.sh && cd ana/LLMBubbleRe
 - `--billing api` (default): the FNAL LiteLLM proxy. The key is read from `~/.config/litellm-key`,
   and `--max-cost` caps the spend in $.
 - `--billing subscription`: Anthropic models only, run through `claude -p` on your claude.ai login.
-  This counts against the subscription usage limits instead of costing $.
+  This counts against the subscription usage limits instead of costing $. At startup the script
+  checks `claude auth status`. If the CLI is not logged in to claude.ai, or a call fails mid-run
+  with an authentication error, it runs `claude auth login --claudeai` in the terminal and then
+  continues. Without a terminal (batch jobs) it stops cleanly, so log in first.
 
 ## 1. `run_reco.py` — reconstruct a run
 

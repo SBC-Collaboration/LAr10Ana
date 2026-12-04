@@ -21,12 +21,19 @@ primer is byte-identical every time, so Claude Code's own prompt caching serves 
 Usage counts against the subscription's usage limits, not dollars: `cost` is 0 and the CLI's
 notional API-price estimate is logged as `notional_cost`. Hitting the usage limit raises
 SubscriptionLimit (a BudgetExceeded), which stops the run cleanly.
+
+Login: the client checks `claude auth status` when it is created and, if the CLI is not logged in
+to a claude.ai account, runs `claude auth login --claudeai` in the terminal. A call that fails with
+an authentication error mid-run (expired/revoked login) re-requests the login the same way (once,
+for all worker threads) and retries. Without a terminal (batch job) it raises NotLoggedIn (a
+BudgetExceeded) instead, which also stops the run cleanly.
 """
 import base64
 import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 
@@ -41,7 +48,20 @@ _STRIP_PREFIX = ("CLAUDE_CODE_", "CLAUDECODE")
 _STRIP = {"CLAUDE_PID", "CLAUDE_EFFORT", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"}
 
 
+# substrings of the CLI's error text when the login is missing, expired or revoked
+_AUTH_ERRORS = ("/login", "not logged in", "oauth token", "authentication_error", "invalid api key",
+                "invalid bearer token", "401")
+
+
 class SubscriptionLimit(BudgetExceeded):
+    pass
+
+
+class NotLoggedIn(BudgetExceeded):
+    pass
+
+
+class _AuthError(RuntimeError):
     pass
 
 
@@ -76,7 +96,8 @@ def primer_blocks(prefix):
 
 
 class SubscriptionClient:
-    def __init__(self, log_path=None, max_cost=None, timeout=900, effort="medium", claude_bin=None):
+    def __init__(self, log_path=None, max_cost=None, timeout=900, effort="medium", claude_bin=None,
+                 check_login=True):
         self.claude = claude_bin or shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
         if not os.path.exists(self.claude):
             raise RuntimeError("claude CLI not found (needed for --billing subscription)")
@@ -92,6 +113,48 @@ class SubscriptionClient:
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith(_STRIP_PREFIX) and k not in _STRIP}
         self.limit_hit = None
+        self.login_lock = threading.Lock()
+        self.login_gen = 0                # bumped after every (re-)login
+        if check_login:
+            self.ensure_login()
+
+    # ------------------------------------------------------------------ login
+    def auth_status(self):
+        """`claude auth status` as a dict ({} if it cannot be read)."""
+        try:
+            p = subprocess.run([self.claude, "auth", "status", "--json"], capture_output=True, text=True,
+                               timeout=60, env=self.env)
+            return json.loads(p.stdout)
+        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+            return {}
+
+    def logged_in(self):
+        s = self.auth_status()
+        return bool(s.get("loggedIn")) and s.get("authMethod") == "claude.ai"
+
+    def _login(self, why):
+        """Run the interactive `claude auth login`; raise NotLoggedIn if impossible or it fails."""
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise NotLoggedIn(f"{why}; run `claude auth login --claudeai` and restart")
+        print(f"\n[subscription] {why}: requesting claude.ai login (claude auth login --claudeai)", flush=True)
+        subprocess.run([self.claude, "auth", "login", "--claudeai"], env=self.env)
+        if not self.logged_in():
+            raise NotLoggedIn("claude.ai login failed")
+        self.login_gen += 1
+        print("[subscription] logged in; continuing", flush=True)
+
+    def ensure_login(self):
+        """Log in to claude.ai if the CLI is not (subscription billing needs authMethod claude.ai)."""
+        with self.login_lock:
+            if not self.logged_in():
+                self._login("claude CLI is not logged in to a claude.ai account")
+
+    def relogin(self, gen, why):
+        """Re-request the login after an auth error seen at login generation `gen`. Threads that hit
+        the same error wait on the lock and skip the prompt once another thread has logged in."""
+        with self.login_lock:
+            if self.login_gen == gen:
+                self._login(why)
 
     # ------------------------------------------------------------------ CLI
     def _run(self, model, system, blocks, max_tokens, resume=None, persist=False):
@@ -119,8 +182,16 @@ class SubscriptionClient:
             if r.get("type") == "result":
                 res = r
         if res is None:
-            raise RuntimeError(f"claude exit {p.returncode}: {(p.stderr or p.stdout)[-500:]}")
+            err = f"claude exit {p.returncode}: {(p.stderr or p.stdout)[-500:]}"
+            raise (_AuthError if self._is_auth(err) else RuntimeError)(err)
+        if res.get("is_error") and self._is_auth(res.get("result")):
+            raise _AuthError(str(res.get("result"))[:500])
         return res
+
+    @staticmethod
+    def _is_auth(text):
+        t = (text or "").lower()
+        return any(s in t for s in _AUTH_ERRORS)
 
     @staticmethod
     def _is_limit(res):
@@ -183,9 +254,14 @@ class SubscriptionClient:
         err = None
         fresh = False
         for attempt in range(retries + 1):
+            gen = self.login_gen
             try:
                 sid = self.primer(model, system, prefix, max_tokens, fresh=fresh) if prefix else None
                 res = self._run(model, system, _blocks(query), max_tokens, resume=sid)
+            except _AuthError as e:
+                err = repr(e)
+                self.relogin(gen, f"authentication failed ({str(e)[:200]})")
+                continue
             except (RuntimeError, subprocess.TimeoutExpired) as e:
                 err = repr(e)
                 if "No conversation found" in err:
