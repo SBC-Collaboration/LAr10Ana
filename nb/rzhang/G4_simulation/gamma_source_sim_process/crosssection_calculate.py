@@ -94,7 +94,7 @@ Energy    Scatter. Absorb.
 """
 
 import io
-import matplotlib.pyplot as plt
+
 import pandas as pd
 
 # ------------------------------------------------------------------
@@ -198,114 +198,117 @@ df_g4_ar = pd.read_csv(io.StringIO(g4_ar_data.strip()), sep=r"\s+")
 df_nist_ar = pd.read_csv(io.StringIO(nist_ar_data.strip()), sep=r"\s+")
 df_nist_xe = pd.read_csv(io.StringIO(nist_xe_data.strip()), sep=r"\s+")
 
-# ------------------------------------------------------------------
-# 3. PLOTTING INITIALIZATION
-# ------------------------------------------------------------------
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6), sharey=True)
 
-# Styling parameters
-linewidth = 1.8
-markersize = 7
+def plt_cross_section():
+    import matplotlib.pyplot as plt
+    # ------------------------------------------------------------------
+    # 3. PLOTTING INITIALIZATION
+    # ------------------------------------------------------------------
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6), sharey=True)
 
-# --- GRAPH 1: ARGON ---
-# NIST reference continuous lines
-ax1.plot(
-    df_nist_ar["Energy_MeV"],
-    df_nist_ar["Photoelectric_cm2_g"],
-    label="NIST Photoelectric",
-    color="darkred",
-    linestyle="-",
-    linewidth=linewidth,
-)
-ax1.plot(
-    df_nist_ar["Energy_MeV"],
-    df_nist_ar["Compton_cm2_g"],
-    label="NIST no coherent",
-    color="navy",
-    linestyle="-",
-    linewidth=linewidth,
-)
+    # Styling parameters
+    linewidth = 1.8
+    markersize = 7
 
-# Geant4 extracted discrete markers
-ax1.plot(
-    df_g4_ar["Energy_MeV"],
-    df_g4_ar["Photoelectric_cm2_g"],
-    label="Geant4 Photoelectric (LAr)",
-    color="orange",
-    marker="o",
-    linestyle="None",
-    markersize=markersize,
-    markeredgecolor="black",
-)
-ax1.plot(
-    df_g4_ar["Energy_MeV"],
-    df_g4_ar["Compton_cm2_g"],
-    label="Geant4 Compton (LAr)",
-    color="cyan",
-    marker="s",
-    linestyle="None",
-    markersize=markersize,
-    markeredgecolor="black",
-)
+    # --- GRAPH 1: ARGON ---
+    # NIST reference continuous lines
+    ax1.plot(
+        df_nist_ar["Energy_MeV"],
+        df_nist_ar["Photoelectric_cm2_g"],
+        label="NIST Photoelectric",
+        color="darkred",
+        linestyle="-",
+        linewidth=linewidth,
+    )
+    ax1.plot(
+        df_nist_ar["Energy_MeV"],
+        df_nist_ar["Compton_cm2_g"],
+        label="NIST no coherent",
+        color="navy",
+        linestyle="-",
+        linewidth=linewidth,
+    )
 
-ax1.set_title("Photon Cross Sections in Argon ($Z=18$)", fontsize=14, weight="bold")
-ax1.set_xlabel("Photon Energy [MeV]", fontsize=12)
-ax1.set_ylabel("Mass Cross Section [$\mathrm{cm}^2/\mathrm{g}$]", fontsize=12)
-ax1.set_xscale("log")
-ax1.set_yscale("log")
-# ax1.grid(True, which="both", linestyle="--", alpha=0.5)
-ax1.legend(fontsize=10, loc="lower left")
+    # Geant4 extracted discrete markers
+    ax1.plot(
+        df_g4_ar["Energy_MeV"],
+        df_g4_ar["Photoelectric_cm2_g"],
+        label="Geant4 Photoelectric (LAr)",
+        color="orange",
+        marker="o",
+        linestyle="None",
+        markersize=markersize,
+        markeredgecolor="black",
+    )
+    ax1.plot(
+        df_g4_ar["Energy_MeV"],
+        df_g4_ar["Compton_cm2_g"],
+        label="Geant4 Compton (LAr)",
+        color="cyan",
+        marker="s",
+        linestyle="None",
+        markersize=markersize,
+        markeredgecolor="black",
+    )
 
-# --- GRAPH 2: XENON ---
-# NIST reference continuous lines
-ax2.plot(
-    df_nist_xe["Energy_MeV"],
-    df_nist_xe["Photoelectric_cm2_g"],
-    label="NIST Photoelectric",
-    color="darkred",
-    linestyle="-",
-    linewidth=linewidth,
-)
-ax2.plot(
-    df_nist_xe["Energy_MeV"],
-    df_nist_xe["Compton_cm2_g"],
-    label="NIST no coherent",
-    color="navy",
-    linestyle="-",
-    linewidth=linewidth,
-)
+    ax1.set_title("Photon Cross Sections in Argon ($Z=18$)", fontsize=14, weight="bold")
+    ax1.set_xlabel("Photon Energy [MeV]", fontsize=12)
+    ax1.set_ylabel("Mass Cross Section [$\mathrm{cm}^2/\mathrm{g}$]", fontsize=12)
+    ax1.set_xscale("log")
+    ax1.set_yscale("log")
+    # ax1.grid(True, which="both", linestyle="--", alpha=0.5)
+    ax1.legend(fontsize=10, loc="lower left")
 
-# Geant4 extracted discrete markers
-ax2.plot(
-    df_g4_xe["Energy_MeV"],
-    df_g4_xe["Photoelectric_cm2_g"],
-    label="Geant4 Photoelectric (GXe)",
-    color="orange",
-    marker="o",
-    linestyle="None",
-    markersize=markersize,
-    markeredgecolor="black",
-)
-ax2.plot(
-    df_g4_xe["Energy_MeV"],
-    df_g4_xe["Compton_cm2_g"],
-    label="Geant4 Compton (GXe)",
-    color="cyan",
-    marker="s",
-    linestyle="None",
-    markersize=markersize,
-    markeredgecolor="black",
-)
+    # --- GRAPH 2: XENON ---
+    # NIST reference continuous lines
+    ax2.plot(
+        df_nist_xe["Energy_MeV"],
+        df_nist_xe["Photoelectric_cm2_g"],
+        label="NIST Photoelectric",
+        color="darkred",
+        linestyle="-",
+        linewidth=linewidth,
+    )
+    ax2.plot(
+        df_nist_xe["Energy_MeV"],
+        df_nist_xe["Compton_cm2_g"],
+        label="NIST no coherent",
+        color="navy",
+        linestyle="-",
+        linewidth=linewidth,
+    )
 
-ax2.set_title("Photon Cross Sections in Xenon ($Z=54$)", fontsize=14, weight="bold")
-ax2.set_xlabel("Photon Energy [MeV]", fontsize=12)
-ax2.set_xscale("log")
-# ax2.grid(True, which="both", linestyle="--", alpha=0.5)
-ax2.legend(fontsize=10, loc="lower left")
+    # Geant4 extracted discrete markers
+    ax2.plot(
+        df_g4_xe["Energy_MeV"],
+        df_g4_xe["Photoelectric_cm2_g"],
+        label="Geant4 Photoelectric (GXe)",
+        color="orange",
+        marker="o",
+        linestyle="None",
+        markersize=markersize,
+        markeredgecolor="black",
+    )
+    ax2.plot(
+        df_g4_xe["Energy_MeV"],
+        df_g4_xe["Compton_cm2_g"],
+        label="Geant4 Compton (GXe)",
+        color="cyan",
+        marker="s",
+        linestyle="None",
+        markersize=markersize,
+        markeredgecolor="black",
+    )
 
-# Final polishing layout adjustments
-plt.tight_layout()
-# plt.show()
+    ax2.set_title("Photon Cross Sections in Xenon ($Z=54$)", fontsize=14, weight="bold")
+    ax2.set_xlabel("Photon Energy [MeV]", fontsize=12)
+    ax2.set_xscale("log")
+    # ax2.grid(True, which="both", linestyle="--", alpha=0.5)
+    ax2.legend(fontsize=10, loc="lower left")
+
+    # Final polishing layout adjustments
+    plt.tight_layout()
+    plt.show()
 
 
 def _get_log_interpolator(df, energy_col, cross_section_col):
@@ -316,25 +319,19 @@ def _get_log_interpolator(df, energy_col, cross_section_col):
         kind="linear", fill_value="extrapolate"
     )
 
-A_AR = 39.948
-A_XE = 131.293
+
 # ------------------------------------------------------------------
 # 3. EXPORTABLE PROBABILITY CALCULATORS
 # ------------------------------------------------------------------
 def calculate_doped_compton_probabilities(energy_mev, mass_fraction_xe, mass_fraction_ar):
     """
-    Calculates relative Compton interaction probabilities scaled with number density
-    and atomic cross-sections.
+    Calculates the relative interaction probabilities for Compton scattering
+    on Argon vs Xenon within a doped mixture given target mass fractions.
     """
     total_mass = mass_fraction_xe + mass_fraction_ar
     w_xe = mass_fraction_xe / total_mass
     w_ar = mass_fraction_ar / total_mass
 
-    # Compute relative number densities (atoms per unit mass of mixture)
-    n_ar = w_ar / A_AR
-    n_xe = w_xe / A_XE
-
-    # Interpolate mass cross-sections from NIST (cm2/g)
     interp_comp_ar = _get_log_interpolator(df_nist_ar, "Energy_MeV", "Compton_cm2_g")
     interp_comp_xe = _get_log_interpolator(df_nist_xe, "Energy_MeV", "Compton_cm2_g")
 
@@ -342,38 +339,26 @@ def calculate_doped_compton_probabilities(energy_mev, mass_fraction_xe, mass_fra
     sigma_mass_ar = 10 ** interp_comp_ar(log_E)
     sigma_mass_xe = 10 ** interp_comp_xe(log_E)
 
-    # Convert mass cross-sections to relative atomic cross-sections (barns/atom equivalent)
-    sigma_atomic_ar = sigma_mass_ar * A_AR
-    sigma_atomic_xe = sigma_mass_xe * A_XE
-
-    # Macroscopic cross-sections (proportional to probability)
-    macro_ar = n_ar * sigma_atomic_ar
-    macro_xe = n_xe * sigma_atomic_xe
-    total_macro = macro_ar + macro_xe
+    total_macroscopic_compton = (w_ar * sigma_mass_ar) + (w_xe * sigma_mass_xe)
 
     return {
         "Energy_MeV": energy_mev,
         "Ar_Mass_CrossSection_cm2_g": sigma_mass_ar,
         "Xe_Mass_CrossSection_cm2_g": sigma_mass_xe,
-        "Ar_Interaction_Probability": macro_ar / total_macro,
-        "Xe_Interaction_Probability": macro_xe / total_macro
+        "Ar_Interaction_Probability": (w_ar * sigma_mass_ar) / total_macroscopic_compton,
+        "Xe_Interaction_Probability": (w_xe * sigma_mass_xe) / total_macroscopic_compton
     }
 
 
 def calculate_doped_photoelectric_probabilities(energy_mev, mass_fraction_xe, mass_fraction_ar):
     """
-    Calculates relative Photoelectric interaction probabilities scaled with number density
-    and atomic cross-sections.
+    Calculates the relative interaction probabilities for the Photoelectric Effect
+    on Argon vs Xenon within a doped mixture given target mass fractions.
     """
     total_mass = mass_fraction_xe + mass_fraction_ar
     w_xe = mass_fraction_xe / total_mass
     w_ar = mass_fraction_ar / total_mass
 
-    # Compute relative number densities (atoms per unit mass of mixture)
-    n_ar = w_ar / A_AR
-    n_xe = w_xe / A_XE
-
-    # Interpolate mass cross-sections from NIST (cm2/g)
     interp_phot_ar = _get_log_interpolator(df_nist_ar, "Energy_MeV", "Photoelectric_cm2_g")
     interp_phot_xe = _get_log_interpolator(df_nist_xe, "Energy_MeV", "Photoelectric_cm2_g")
 
@@ -381,32 +366,26 @@ def calculate_doped_photoelectric_probabilities(energy_mev, mass_fraction_xe, ma
     sigma_mass_ar = 10 ** interp_phot_ar(log_E)
     sigma_mass_xe = 10 ** interp_phot_xe(log_E)
 
-    # Convert mass cross-sections to relative atomic cross-sections
-    sigma_atomic_ar = sigma_mass_ar * A_AR
-    sigma_atomic_xe = sigma_mass_xe * A_XE
-
-    # Macroscopic cross-sections (proportional to probability)
-    macro_ar = n_ar * sigma_atomic_ar
-    macro_xe = n_xe * sigma_atomic_xe
-    total_macro = macro_ar + macro_xe
+    total_macroscopic_photoelectric = (w_ar * sigma_mass_ar) + (w_xe * sigma_mass_xe)
 
     return {
         "Energy_MeV": energy_mev,
         "Ar_Mass_CrossSection_cm2_g": sigma_mass_ar,
         "Xe_Mass_CrossSection_cm2_g": sigma_mass_xe,
-        "Ar_Interaction_Probability": macro_ar / total_macro,
-        "Xe_Interaction_Probability": macro_xe / total_macro
+        "Ar_Interaction_Probability": (w_ar * sigma_mass_ar) / total_macroscopic_photoelectric,
+        "Xe_Interaction_Probability": (w_xe * sigma_mass_xe) / total_macroscopic_photoelectric
     }
+
+
 # ------------------------------------------------------------------
 # 4. STANDALONE TESTING DIAGNOSTICS
 # ------------------------------------------------------------------
 if __name__ == "__main__":
     gamma_energy = 0.040  # 40 keV (near the Xenon K-edge region)
-    # mass_xe = 0.01  # 1% Xenon dopant
-    # mass_ar = 0.99  # 99% Argon base
+    mass_xe = 0.01  # 1% Xenon dopant
+    mass_ar = 0.99  # 99% Argon base
 
-    mass_xe = 0.5  # 1% Xenon dopant
-    mass_ar = 0.5  # 99% Argon base
+    plt_cross_section()
 
     print(f"--- Standalone Verification Analysis at {gamma_energy * 1000:.1f} keV ---")
     print(f"Mixture: {mass_ar * 100:.1f}% Argon, {mass_xe * 100:.1f}% Xenon by mass\n")

@@ -149,7 +149,9 @@ class RestructureRoot():
         # uproot.writing._dask_write.dask_write(self.df, self.reconstruct_filepath/)
 
 class ReadRoot():
-    def __init__(self, doped=False, source ="Cs"):
+    def __init__(self, doped=False, source ="Cs", parallel=False, num_chunks=None, temperature=119.6):
+        # parallel=True: read the chunks that chunk_root_format.py made from the parallel files
+        # num_chunks: process chunks 1..num_chunks (e.g. 80 = 8 files x 10); None processes chunk 1 only, as before
         self.doped = doped
         self.source = source
         self.base_path = f"/lzdata/runzezhang/result/GR_sims/chunked_root_files_{self.source}_5E6_ER/"
@@ -157,6 +159,11 @@ class ReadRoot():
         if self.doped:
             self.base_path = f"/lzdata/runzezhang/result/GR_sims/chunked_root_files_{self.source}_1E8_shell/"
             self.base_path2 = f"/lzdata/runzezhang/result/GR_sims/chunked_root_files_{self.source}_1E8_shell/"
+        if parallel:
+            mode = "shell" if self.doped else "ER"
+            run_path = f"/lzdata/runzezhang/result/GR_sims/gamma/{self.source}/run_{temperature}K_{'dp' if self.doped else 'nd'}/"
+            self.base_path = run_path + f"chunked_root_files_{self.source}_parallel_{mode}/"
+            self.base_path2 = self.base_path
 
         # self.base_path = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_1E6_normal/"
         # self.base_path2 = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_1E6_normal/"
@@ -164,7 +171,20 @@ class ReadRoot():
         self.plot_path = '/lzdata/runzezhang/result/GR_sims/plot/'
 
         # self.filepath = self.base_path +"dmx_lr.root"
-        self.main_body(1)
+        if num_chunks is None:
+            self.main_body(1)
+        else:
+            for i in range(1, num_chunks + 1):
+                try:
+                    self.main_body(i)
+                except FileNotFoundError as e:
+                    # missing chunk: skip it (main_body stops before writing anything,
+                    # so the previous chunk is not reused)
+                    print(f"chunk {i} not found, skipped:", e)
+                    continue
+                except Exception as e:
+                    print(f"chunk {i} failed:", e)
+                    continue
         # for i in range(1,56):
         # # for i in range(26, 54):
         #     try:
@@ -239,7 +259,9 @@ class ReadRoot():
                 self.file = uproot.open(self.filepath_backup)["tree"]
                 print("read old files")
             except:
-                print("no corrret file")
+                # stop here: carrying on would re-process the previous chunk's file
+                # and write a duplicate part CSV
+                raise FileNotFoundError(f"chunk {i}: neither {self.filepath} nor {self.filepath_backup} exists")
 
 
         print("columns: ", self.file.keys())
@@ -251,6 +273,10 @@ class ReadRoot():
             self.selected_columns = ["Event", "name", "Parent ID", "Track ID", "Step ID", "X/mm",'Y/mm', 'Z/mm', "PreKinetic/MeV",
                                  "PostKinetic/MeV",
                                  "Recoiled/MeV", "Volume", "Process", "Pre_Target", "X_post/mm","Y_post/mm","Z_post/mm"]
+
+        # chunks from the parallel chunker also carry Event_local and Run (Event is already renumbered)
+        if "Event_local" in self.file.keys():
+            self.selected_columns = self.selected_columns + ["Event_local", "Run"]
 
         self.bubble_threshold = 0.0001 # MeV bubble generate threshold
         self.rows = 1000
@@ -266,8 +292,8 @@ class ReadRoot():
         self.allER()
         if not self.doped:
             print("NORMAL TRACKING")
-            # self.ER_distribution_primary_v3(self.df)
-            # self.ER_distribution_all_v3(self.df)
+            self.ER_distribution_primary_v3(self.df)
+            self.ER_distribution_all_v3(self.df)
             # self.get_init_info(self.df, i)
 
 
@@ -338,7 +364,9 @@ class ReadRoot():
         self.df['Process'] = self.df['Process'].astype(str)
         self.df.loc[self.df['Process']=="","Process"]="init"
         # this make event number correct
-        self.reidx_event()
+        # (chunks from chunk_root_format.py are already renumbered; doing it again would be wrong)
+        if "Event_local" not in self.df.columns:
+            self.reidx_event()
 
     def modify_gamma_process(self):
         print("modify gamma, make gamma volume to be pre-volume consistently")
@@ -1245,7 +1273,13 @@ class ReadRoot():
 if __name__ =="__main__":
     # ReR = RestructureRoot()
     # RR = ReadRoot(doped=True, source="Cs")
-    RR= ReadRoot(doped=False, source="Cs")
+    # RR= ReadRoot(doped=False, source="Cs")
+    # parallel files after chunk_root_format.py (8 files x 10 chunks):
+    # RR = ReadRoot(doped=False, source="cs137", parallel=True, num_chunks=40)
+    RR = ReadRoot(doped=True, source="co60", parallel=True, num_chunks=40)
+
+    RR = ReadRoot(doped=False, source="co60", parallel=True, num_chunks=40)
+
     # test_write()
 
     # find corrupted file entries

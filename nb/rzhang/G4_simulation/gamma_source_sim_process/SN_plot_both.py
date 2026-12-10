@@ -3,39 +3,57 @@ import matplotlib.pyplot as plt
 import csv
 import numpy as np
 import os
+import sys
 import pickle
+from matplotlib.patches import Rectangle, Circle
+
+# shared folder / file naming (also used by Backgrounds/Wrapup_analysis_claude_v1.py)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assistant_function"))
+import sim_naming
+
+
 class SN():
-    def __init__(self,doped= False, source="Cs", volume = ""):
-        # after generate new files, you need to select the capture ratio/source for different configs in read_files function.
-        # then choose the correct signal/noise of with clause in read files.
-        # at last change the self.name and plot_name in plot function
+    # Bulk volume boundaries [mm] in G4 coordinates, used by region_cut() and draw_bulk_box()
+    #   bulk_r : radius of the bulk cylinder
+    #   bulk_z : (bottom, top) of the bulk; the dome is above the top, the bottom region below
+    REGIONS = {
+        "new": {"bulk_r": 110.0, "bulk_z": (405.9, 566.42)},   # CAD jars, 2026-11 update
+        "old": {"bulk_r": 110.0, "bulk_z": (422.0, 592.0)},     # 170 mm bulk starting at z = 422
+    }
+
+    def __init__(self, doped=False, source="Cs", volume="", parallel=True, jar="new", cut="new",
+                 temperature=119.6, num_chunks=120):
+        # doped       : False = normal analysis, True = Xe-doped analysis
+        # source      : "Cs"/"cs137" or "Co"/"co60"
+        # volume      : "" (all LAr), "bulk", "dome" or "bottom"; boundaries in region_cut()
+        # parallel    : True = parallel runs (run_gamma.sh), False = single runs
+        # jar         : which simulation files are read: "new" (_new_jar folders for single runs)
+        #               or "old"; parallel runs exist only with "new"
+        # cut         : which region boundaries are applied: "new" or "old" (independent of jar,
+        #               e.g. jar="new", cut="old" to check the old cut on the new geometry)
+        # temperature : 119.6 by default; change to 116.7 by hand for the 116.7 K runs
+        # num_chunks  : parts 1..num_chunks are tried; missing parts are skipped
+        # The number of simulated events and the source rates are set in read_files().
+        # Folders and output file names come from assistant_function/sim_naming.py.
         # v2: change back to 2 backgrounds but with finer definitions
         # v4 kill duplicated NRERs
         self.doped = doped
         self.source = source
         self.volume = volume
-        self.doped_path = f"/lzdata/runzezhang/result/GR_sims/chunked_root_files_{self.source}_1E8_shell/"
+        self.parallel = parallel
+        self.jar = jar
+        self.cut = cut
+        self.temperature = temperature
 
-        # self.base_path = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_1E5_ar_inside/"
-        # self.base_path2 = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_1E5_ar_inside/"  # for gamma path
-
-
-        # self.base_path = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_1E6_CF4_inside/"
-        # self.base_path2 = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_1E6_CF4_inside/"
-
-        # self.base_path = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_ar_1E6_phot/"
-        # self.base_path2 = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_ar_1E6_phot/"
-
-        self.base_path = f"/lzdata/runzezhang/result/GR_sims/chunked_root_files_{self.source}_5E6_ER/"
-        self.base_path2 = f"/lzdata/runzezhang/result/GR_sims/chunked_root_files_{self.source}_5E6_ER/"
-
-        # self.base_path = f"/lzdata/runzezhang/result/GR_sims/chunked_root_files_{self.source}_5E6_ER_new_jar/"
-        # self.base_path2 = f"/lzdata/runzezhang/result/GR_sims/chunked_root_files_{self.source}_5E6_ER_new_jar/"
+        # part CSV folders and file prefix (<info_prefix>_gamma_1E6_info_..._part<i>.csv)
+        self.base_path, self.doped_path, self.info_prefix = sim_naming.chunk_paths(
+            source, parallel, temperature, jar)
+        self.base_path2 = self.base_path
         if self.doped:
-            self.base_path =  self.doped_path
-
-        # self.base_path = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_1E5_lar/"
-        # self.base_path2 = "/lzdata/runzezhang/result/GR_sims/chunked_root_files_Ba_1E5_lar/"  # for gamma path
+            self.base_path = self.doped_path
+        self.out_tag = ""  # extra tag added to plot and txt file names ("" = none)
+        print(f"reading {self.base_path} (prefix {self.info_prefix}); "
+              f"volume cut '{volume or 'all LAr'}' with {self.cut}-geometry boundaries")
 
         self.plot_path = '/lzdata/runzezhang/result/GR_sims/plot/'
         self.false_1 = "PN_false1.csv"
@@ -45,7 +63,7 @@ class SN():
         self.name2 = "Hard Scatter Background"
         self.name = "Backgrounds"
         self.plot_name = self.name+"PN_1E6_wt_gamma_outside.pdf"
-        self.gamma_bkg_path = self.plot_path+"{self.source}_gamma position_distribution.pdf"
+        self.gamma_bkg_path = self.plot_path+f"{self.source}_gamma position_distribution.pdf"
         self.pho_threshold = 100
 
         cols = ["Event","name", "R/mm", "Z/mm", "Volume", "Process", "ER_near/eV", "Multiplicity"]
@@ -57,16 +75,27 @@ class SN():
 
 
         #982 statics false 1
-        for i in range(1,54):
+        loaded = 0
+        for i in range(1, num_chunks + 1):
         # for i in range(1, 26):
         # for i in range(26, 54):
             try:
         # for i in range(1, 11):
                 self.main_body(i)
+                loaded += 1
+            except FileNotFoundError as e:
+                # missing part: skip it
+                print(f"part {i} not found, skipped")
+                continue
             except Exception as e:
-                print(e)
+                print(f"part {i} failed:", e)
                 continue
         # self.main_body(1)
+        print(f"{loaded} parts loaded (tried 1..{num_chunks})")
+        if loaded == 0:
+            raise RuntimeError(f"no parts loaded from {self.base_path} (prefix {self.info_prefix}); "
+                               "see the messages above")
+
         self.combine_df()
         self.data_analysis()
 
@@ -84,9 +113,9 @@ class SN():
         # self.info_phot_path = self.doped_path + f"{self.source}_gamma_1E6_info_scube_phot_part{i}.csv"
 
 
-        self.info_primary_path = self.base_path + f"Cs_gamma_1E6_info_primary_scube_part{i}.csv"
-        self.info_all_path = self.base_path + f"Cs_gamma_1E6_info_scube_all_part{i}.csv"
-        self.info_phot_path = self.doped_path + f"Cs_gamma_1E6_info_scube_phot_part{i}.csv"
+        self.info_primary_path = self.base_path + f"{self.info_prefix}_gamma_1E6_info_primary_scube_part{i}.csv"
+        self.info_all_path = self.base_path + f"{self.info_prefix}_gamma_1E6_info_scube_all_part{i}.csv"
+        self.info_phot_path = self.doped_path + f"{self.info_prefix}_gamma_1E6_info_scube_phot_part{i}.csv"
 
 
 
@@ -112,9 +141,9 @@ class SN():
         self.Activity = 5  # source practical activity in mivro curie for 50 bubbles/hour
 
 
-        if self.source=="Cs":
+        if self.source in ("Cs", "cs137"):
             self.gamma_rate = 2.44e6
-        elif self.source == "Co":
+        elif self.source in ("Co", "co60"):
             self.gamma_rate = 2.0 * 7.31e4  # /s
         elif self.source =="Ba":
             self.gamma_rate = 2.58*1.67e4 # /s
@@ -123,20 +152,22 @@ class SN():
         elif self.source=="Hot_Cs":
             self.gamma_rate = 1.8e7  # /s $ hot
         else:
-            self.gamma_rate = 2.44e6 # Cs
+            raise ValueError(f"no gamma rate defined for source '{self.source}'")
 
-        # G4_events_gamma: non-doped runs (write_sims_results); G4_phot_gamma: doped runs (write_doped_sims_results(_v2))
-        self.G4_events_gamma =  5E6 # only 50 chunks
-        # self.G4_events_gamma = 1E8  # only 50 chunks
+        # number of simulated Geant4 events of the dataset being read (set by hand):
+        # G4_events_gamma: normal (non-doped) analysis, write_sims_results
+        #   parallel cs137 run (run_gamma.sh): 4999995, see "processed N / N" in run_info.txt
+        #   single 5E6 runs: 5E6
+        # self.G4_events_gamma = 4999995
+        self.G4_events_gamma = 5E6
+        # G4_phot_gamma: doped / photo-absorption analysis, write_doped_sims_results(_v2)
         self.G4_phot_gamma = 1E8
         self.ambient_bubble = 5 # /h
         if not self.doped:
+            # read both files first, so a part is never half-added
             temp_df_primary = pd.read_csv(self.info_primary_path)
-
-            self.df_primary_list.append(temp_df_primary)
-
             temp_df_all = pd.read_csv(self.info_all_path)
-
+            self.df_primary_list.append(temp_df_primary)
             self.df_all_list.append(temp_df_all)
         else:
             temp_df_phot = pd.read_csv(self.info_phot_path)
@@ -144,15 +175,22 @@ class SN():
             self.df_phot_list.append(temp_df_phot)
 
     def combine_df(self):
+        # concatenate all parts, then apply the geometry (volume) cut once; every analysis
+        # function after this works on the cut data
         if not self.doped:
-            self.merged_df_primary = pd.concat(self.df_primary_list, ignore_index=True)
-            print("primary len", len(self.merged_df_primary))
-            self.merged_df_all = pd.concat(self.df_all_list, ignore_index=True)
-            print("all len", len(self.merged_df_all))
+            self.merged_df_primary = self.apply_region_cut(
+                pd.concat(self.df_primary_list, ignore_index=True), "primary")
+            self.merged_df_all = self.apply_region_cut(
+                pd.concat(self.df_all_list, ignore_index=True), "all")
         else:
-            # self.merged_df_phot = pd.concat(self.df_phot_list, ignore_index=True)
-            self.merged_df_phot = pd.concat(self.df_phot_list, ignore_index=True)
             # self.merged_df_phot = self.df_phot_list[0]  # usually photo_list only has 1 chunked file
+            self.merged_df_phot = self.apply_region_cut(
+                pd.concat(self.df_phot_list, ignore_index=True), "phot")
+
+    def apply_region_cut(self, df, name):
+        cut = df[self.region_cut(df)].reset_index(drop=True)
+        print(f"{name} rows: {len(df)} read, {len(cut)} after the '{self.volume or 'all LAr'}' cut")
+        return cut
 
     def data_analysis(self):
         if not self.doped:
@@ -180,9 +218,10 @@ class SN():
             # self.gamma_rejection_rate_vs_Setiz()
 
 
-            self.find_boundary(plot=True)
+            # self.find_boundary(plot=True)
             # self.find_boundary()
-            self.write_sims_results()
+            # self.write_sims_results()
+            self.write_sims_results(plot=True)
             # self.write_sims_results_thesis()
 
 
@@ -192,7 +231,11 @@ class SN():
 
             # self.read_ER_Ar_doped()
             # self.write_doped_sims_results()
+
             self.write_doped_sims_results_v2(self.merged_df_phot, bin_start_mev=0, bin_end_mev=0.4, bin_width_mev=0.0005, plot=True)
+            # where the gammas are absorbed by xenon (positions in the LAr):
+            # self.find_boundary_xenon()
+            # self.find_boundary_xenon(k_shell_only=True)
 
             # photo process analysis
             # self.read_ER_Ar_pho_per_deposit_rate()
@@ -207,7 +250,7 @@ class SN():
         ax.set_xlabel("Gamma Energy/keV")
         ax.set_ylabel("Counts")
         ax.set_yscale("log")
-        plt.savefig(self.plot_path + f"{self.source}_init_spectrum.pdf")
+        plt.savefig(self.plot_path + f"{self.source}_init_spectrum{self.out_tag}.pdf")
 
     def read_positions(self):
         max_multi_num = self.merged_df["Multiplicity"].max()
@@ -230,12 +273,13 @@ class SN():
         ax.plot([189.95,189.95, 0.8485], [0,663.22, 714.03], color="red")
         ax.plot([114.98,114.98, 0.75575], [0,587.01, 617.78], color="blue")
         ax.plot([99.01,99.01, 4.34], [0,366.49, 399.82], color="red")
+        self.draw_bulk_box(ax, x_axis="r", edgecolor="green")
 
         ax.set_xlabel("R [mm]")
         ax.set_ylabel("Z [mm]")
         cbar = plt.colorbar(sc, ax=ax)
         cbar.set_label("Scatter Order")
-        plt.savefig(self.plot_path+"Co_1E5_position.pdf")
+        plt.savefig(self.plot_path+f"Co_1E5_position{self.out_tag}.pdf")
 
     def read_positions_zslice(self):
         z_slice = self.merged_df[(self.merged_df["Z/mm"]>=450)&(self.merged_df["Z/mm"]<=550)]
@@ -244,15 +288,15 @@ class SN():
         # self.cmap =  plt.cm.plasma
         sc = ax.hist2d(z_slice["X/mm"], z_slice["Y/mm"], bins=50,
                        cmap="plasma", norm="log", alpha=0.7)
-
-
+        self.draw_bulk_box(ax, x_axis="xy")
+        ax.set_aspect("equal")
 
         ax.set_xlabel("X [mm]")
         ax.set_ylabel("Y [mm]")
 
         cbar = plt.colorbar(sc[3], ax=ax)
         cbar.set_label("Counts(log)")
-        plt.savefig(self.plot_path + "Co_1E5_zslice_position_density.pdf")
+        plt.savefig(self.plot_path + f"Co_1E5_zslice_position_density{self.out_tag}.pdf")
 
     def read_positions_2d_hist(self):
         max_multi_num = self.merged_df["Multiplicity"].max()
@@ -272,6 +316,7 @@ class SN():
         ax.plot([189.95,189.95, 0.8485], [0,663.22, 714.03], color="red")
         ax.plot([114.98,114.98, 0.75575], [0,587.01, 617.78], color="blue")
         ax.plot([99.01,99.01, 4.34], [0,366.49, 399.82], color="red")
+        self.draw_bulk_box(ax, x_axis="r", edgecolor="green")
 
         ax.set_xlabel("R [mm]")
         ax.set_ylabel("Z [mm]")
@@ -279,7 +324,7 @@ class SN():
         ax.set_ylim(-100,800)
         cbar = plt.colorbar(sc[3], ax=ax)
         cbar.set_label("Counts(log)")
-        plt.savefig(self.plot_path+"Co_1E5_position_density.pdf")
+        plt.savefig(self.plot_path+f"Co_1E5_position_density{self.out_tag}.pdf")
 
 
     def read_multiplicity(self):
@@ -292,7 +337,7 @@ class SN():
 
         ax.set_xlabel("Multiplicity")
         ax.set_ylabel("Probability")
-        plt.savefig(self.plot_path+"Co_1E7_multi.pdf")
+        plt.savefig(self.plot_path+f"Co_1E7_multi{self.out_tag}.pdf")
     def read_ER_Ar_doped(self):
         # per energy deposition
         # the sum is per event
@@ -313,7 +358,7 @@ class SN():
         ax[0].set_title(f"{self.source} source")
 
 
-        plt.savefig(self.plot_path + f"{self.source}_1E6_ar_photo.pdf")
+        plt.savefig(self.plot_path + f"{self.source}_1E6_ar_photo{self.out_tag}.pdf")
 
     def read_Ar_multiplicity(self):
         multiplicity = self.merged_df[self.merged_df["Volume"]=="LAr_phys"].groupby("Event")["Multiplicity"].max()
@@ -325,7 +370,7 @@ class SN():
 
         ax.set_xlabel("Argon Multiplicity")
         ax.set_ylabel("Probability")
-        plt.savefig(self.plot_path + "Co_1E7_argon_multi.pdf")
+        plt.savefig(self.plot_path + f"Co_1E7_argon_multi{self.out_tag}.pdf")
     def read_ER_Ar_CF(self):
         # per energy deposition
         # the sum is per event
@@ -352,7 +397,7 @@ class SN():
         ax[2].set_xlabel("ER/keV per event")
         ax[2].set_ylabel("Counts")
 
-        plt.savefig(self.plot_path + "Co_1E5_ER_all.pdf")
+        plt.savefig(self.plot_path + f"Co_1E5_ER_all{self.out_tag}.pdf")
     def read_ER_Ar_pho_per_deposit_rate(self):
         # per energy deposition and total
         # MHz
@@ -379,7 +424,7 @@ class SN():
         # ax[0].grid(which="major", linestyle="-", linewidth=0.8, alpha=0.7)
         # ax[0].grid(which="minor", linestyle=":", linewidth=0.5, alpha=0.4)
 
-        plt.savefig(self.plot_path + f"{self.source}_5E6_ER_perdepostion_photo.pdf")
+        plt.savefig(self.plot_path + f"{self.source}_5E6_ER_perdepostion_photo{self.out_tag}.pdf")
 
     def read_ER_Ar_CF_per_deposit_rate(self):
         # per energy deposition and total
@@ -462,7 +507,7 @@ class SN():
         # ax[2].grid(which="major", linestyle="-", linewidth=0.8, alpha=0.7)
         # ax[2].grid(which="minor", linestyle=":", linewidth=0.5, alpha=0.4)
 
-        plt.savefig(self.plot_path + f"{self.source}_5E6_all_photo.pdf")
+        plt.savefig(self.plot_path + f"{self.source}_5E6_all_photo{self.out_tag}.pdf")
 
 
     def read_ER_Ar_CF_per_deposit_rate_cumulative(self):
@@ -540,7 +585,7 @@ class SN():
         # ax[2].grid(which="major", linestyle="-", linewidth=0.8, alpha=0.7)
         # ax[2].grid(which="minor", linestyle=":", linewidth=0.5, alpha=0.4)
 
-        plt.savefig(self.plot_path + f"{self.source}_1E7_ER_perdepostion_cumulative.pdf")
+        plt.savefig(self.plot_path + f"{self.source}_1E7_ER_perdepostion_cumulative{self.out_tag}.pdf")
 
     def gamma_rejection_rate_vs_Setiz(self):
         # rate factor in mHz
@@ -688,7 +733,7 @@ class SN():
             df = pd.DataFrame(output_dict)
 
 
-            save_path = os.path.join(self.plot_path, expfile_name + "_output.txt")
+            save_path = os.path.join(self.plot_path, expfile_name + self.out_tag + "_output.txt")
             df.to_csv(save_path, index=False)
             print("save to path", save_path)
 
@@ -890,7 +935,7 @@ class SN():
             print(df["Exp Rate [mHz]"])
             print(df["Bkg Rate [mHz]"])
             print(df["Clean Rate [mHz]"])
-            save_path = os.path.join(self.plot_path, expfile_name + "_output.txt")
+            save_path = os.path.join(self.plot_path, expfile_name + self.out_tag + "_output.txt")
             df.to_csv(save_path, index=False)
         # check the shape of two array
         fig, ax = plt.subplots(1, 2, figsize=(10, 4))
@@ -914,31 +959,91 @@ class SN():
             print(hist_array[0][1][k])
         # ax[1].set_yscale("log")
         print(hist_array[0][1][1] - hist_array[0][1][0], "keV width")
-        plt.savefig(self.plot_path + "Co_cumulative_counts_function.pdf")
+        plt.savefig(self.plot_path + f"Co_cumulative_counts_function{self.out_tag}.pdf")
+
+    def region_cut(self, df):
+        # Interaction point (X_post, Y_post, Z_post) in G4 coordinates [mm].
+        # new geometry (CAD jars, 2026-11 update):
+        #   dome   : z > 566.42
+        #   bulk   : 396.42 < z <= 566.42 and r < 110
+        #   bottom : z < 396.42
+        # old geometry (previous boundaries, 170 mm bulk starting at z = 422):
+        #   dome   : z >= 592
+        #   bulk   : 422 <= z <= 592 and r <= 110
+        #   bottom : z < 422
+        x, y, z = df["X_post/mm"], df["Y_post/mm"], df["Z_post/mm"]
+        r2 = x ** 2 + y ** 2
+        if self.volume == "":
+            return pd.Series(True, index=df.index)
+        if self.cut not in self.REGIONS:
+            raise ValueError(f"cut must be 'new' or 'old', got '{self.cut}'")
+        r_max = self.REGIONS[self.cut]["bulk_r"]
+        z_lo, z_hi = self.REGIONS[self.cut]["bulk_z"]
+        if self.cut == "new":
+            cuts = {"dome": z > z_hi,
+                    "bulk": (z > z_lo) & (z <= z_hi) & (r2 < r_max ** 2),
+                    "bottom": z < z_lo}
+        else:  # old
+            cuts = {"dome": z >= z_hi,
+                    "bulk": (r2 <= r_max ** 2) & z.between(z_lo, z_hi),
+                    "bottom": z < z_lo}
+        if self.volume not in cuts:
+            raise ValueError(f"volume must be '', 'bulk', 'dome' or 'bottom', got '{self.volume}'")
+        return cuts[self.volume]
+
+    def draw_bulk_box(self, ax, x_axis="r", **style):
+        # Outline the bulk volume (same boundaries as region_cut) on a position plot.
+        # x_axis = "r"  : R vs Z plot  -> rectangle 0..R_max, Z_low..Z_high
+        #          "r2" : R^2 vs Z plot -> rectangle 0..R_max^2, Z_low..Z_high
+        #          "xy" : X vs Y plot   -> circle of radius R_max around the axis
+        r_max = self.REGIONS[self.cut]["bulk_r"]
+        z_lo, z_hi = self.REGIONS[self.cut]["bulk_z"]
+        kw = dict(fill=False, edgecolor="red", linewidth=1.5, linestyle="--",
+                  label=f"bulk ({self.cut} cut)")
+        kw.update(style)
+        if x_axis == "xy":
+            patch = Circle((0.0, 0.0), r_max, **kw)
+        elif x_axis in ("r", "r2"):
+            width = r_max ** 2 if x_axis == "r2" else r_max
+            patch = Rectangle((0.0, z_lo), width, z_hi - z_lo, **kw)
+        else:
+            raise ValueError(f"x_axis must be 'r', 'r2' or 'xy', got '{x_axis}'")
+        ax.add_patch(patch)
+        return patch
+
+    def save_output(self, output_list, doped):
+        # Write a result .pkl to sim_naming.OUTPUT_DIR (read by Wrapup_analysis_claude_v1.py);
+        # parallel runs also keep a copy in their chunk folder.
+        # The name records source, volume, jar, cut, parallel/single, temperature and the number
+        # of simulated events used for the normalisation (G4_phot_gamma for doped, else
+        # G4_events_gamma), e.g. Cs_bulk_jarnew_cutnew_parallel_119K_5E6_nd.pkl
+        n_events = self.G4_phot_gamma if doped else self.G4_events_gamma
+        name = sim_naming.output_name(self.source, self.volume, self.jar, self.cut, self.parallel,
+                                      self.temperature, n_events, doped)
+        folders = [sim_naming.OUTPUT_DIR]
+        if self.parallel:
+            folders.append(self.doped_path if doped else self.base_path2)
+        for folder in folders:
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, name), "wb") as f:
+                pickle.dump(output_list, f)
+            print("saved", os.path.join(folder, name))
+
+    def print_event_numbers(self, df, name):
+        # total simulated events (used in Rate_factor) and the event numbers seen in the parts
+        # print(f"[{name}] total G4 events for normalisation: {self.G4_events_gamma:.6g}")
+        if "Event" in df.columns and len(df) > 0:
+            print(f"[{name}] rows {len(df)}, events with entries {df['Event'].nunique()}, max Event {df['Event'].max():.10g}")
+        if "Run" in df.columns and "Event_local" in df.columns:
+            # parallel runs: Event is a global id, the max per file is in Event_local
+            print(f"[{name}] max Event_local per run:", df.groupby("Run")["Event_local"].max().to_dict())
 
     def write_sims_results_thesis(self, plot=True):
-        # get the volume cut (same as write_doped_sims_results_v2)
-        if self.volume=="":
-            volume_condition_primary = True
-            volume_condition_all = True
-        elif self.volume =="bulk":
-            volume_condition_primary = (self.merged_df_primary["X_post/mm"]**2+self.merged_df_primary["Y_post/mm"]**2 <= 12100)&(self.merged_df_primary["Z_post/mm"].between(422, 422+170))
-            volume_condition_all = (self.merged_df_all["X_post/mm"]**2+self.merged_df_all["Y_post/mm"]**2 <= 12100)&(self.merged_df_all["Z_post/mm"].between(422, 422+170))
-
-        elif self.volume=="dome":
-            volume_condition_primary = (
-                        self.merged_df_primary["Z_post/mm"] >= 422+ 170)
-            volume_condition_all = (
-                        self.merged_df_all["Z_post/mm"] >= 422+ 170)
-
-        else:
-            volume_condition_primary = True
-            volume_condition_all = True
-
+        self.print_event_numbers(self.merged_df_primary, "write_sims_results_thesis primary")
         # rate factor in mHz
 
         Rate_factor = self.gamma_rate * 1000 / (self.G4_events_gamma)
-        ER_Ar_primary = self.merged_df_primary[(self.merged_df_primary["Volume"] == "LAr_phys")&volume_condition_primary][
+        ER_Ar_primary = self.merged_df_primary[self.merged_df_primary["Volume"] == "LAr_phys"][
                             "ER_near/eV"] / 1000  # in keV
 
         hist_array_primary = [None]
@@ -966,7 +1071,7 @@ class SN():
         print("total count* energy Co", cumulative_threshold_per_scatter_array_primary[0][0],
               cumulative_threshold_per_scatter_array_primary[0][0] / cumulative_threshold_array_primary[0][0])
 
-        ER_Ar_all = self.merged_df_all[(self.merged_df_all["Volume"] == "LAr_phys")&volume_condition_all][
+        ER_Ar_all = self.merged_df_all[self.merged_df_all["Volume"] == "LAr_phys"][
                         "ER_near/eV"] / 1000  # in keV
 
         hist_array_all = [None]
@@ -1065,7 +1170,7 @@ class SN():
             ax[1, 3].set_xlim(0, 1000)
             ax[1, 3].set_yscale("log")
 
-            plt.savefig(self.plot_path + f"{self.source}{self.volume}_output_spectrum_thesis.pdf")
+            plt.savefig(self.plot_path + f"{self.source}{self.volume}_output_spectrum_thesis{self.out_tag}.pdf")
 
     def find_boundary(self,plot=False):
         volume_condition_primary_origin = (self.merged_df_primary["X_post/mm"] ** 2 + self.merged_df_primary[
@@ -1125,7 +1230,9 @@ class SN():
             axes[0].set_xlabel("$R$ [mm]")
             axes[0].set_ylabel("$Z$ [mm]")
             axes[0].set_xlim(0, 116)
-            axes[0].set_ylim(200, 620)
+            axes[0].set_ylim(200, 700)
+            self.draw_bulk_box(axes[0], x_axis="r")
+            axes[0].legend(loc="upper right")
             fig.colorbar(im1, ax=axes[0], label="Probability Density")
 
 
@@ -1140,7 +1247,7 @@ class SN():
             axes[1].set_xlabel("$R^2$ [$mm^2$]")
             axes[1].set_xlim(0, 116**2)
             # axes[1].set_ylim(200, 620)
-            axes[1].set_ylim(370, 620)
+            axes[1].set_ylim(370,700)
             axes[1].set_ylabel("$Z$ [mm]")
 
             # Format X-axis tick labels to display as base^2 (e.g. 10^2, 20^2) instead of flat numbers
@@ -1173,55 +1280,109 @@ class SN():
 
 
             axes[1].xaxis.set_major_formatter(FuncFormatter(square_formatter))
+            self.draw_bulk_box(axes[1], x_axis="r2")
+            axes[1].legend(loc="upper right")
 
             fig.colorbar(im2, ax=axes[1], label="Probability Density")
 
             plt.tight_layout()
             # plt.show()
-            plt.savefig(self.plot_path+"boundary_finder.pdf")
+            plt.savefig(self.plot_path+f"boundary_finder{self.out_tag}.pdf")
+
+    def find_boundary_xenon(self, k_shell_only=False, num_bins=30, plot=True):
+        # Doped version of find_boundary: where in the LAr the gammas are absorbed by xenon.
+        # Uses self.merged_df_phot (doped part CSVs, already cut in combine_df) and selects
+        # photoelectric absorptions on Xe (Pre_Target == 1); k_shell_only=True keeps the
+        # Xe K-shell ones only (Shell_ID == 0).
+        # Statistics are low (~1000 entries), so fewer bins are used and empty bins are left
+        # blank (cmin=1) instead of being coloured as zero.
+        from matplotlib.ticker import FuncFormatter
+
+        df = self.merged_df_phot
+        xe = df[(df["Volume"] == "LAr_phys") & (df["name"] == "gamma")
+                & (df["Process"] == "phot") & (df["Pre_Target"] == 1.0)]
+        if k_shell_only:
+            xe = xe[xe["Shell_ID"] == 0]
+        label = "Xe K-shell photoabsorption" if k_shell_only else "Xe photoabsorption"
+
+        x = xe["X_post/mm"].to_numpy()
+        y = xe["Y_post/mm"].to_numpy()
+        z = xe["Z_post/mm"].to_numpy()
+        r = np.sqrt(x ** 2 + y ** 2)
+        print(f"{label}: {len(xe)} entries")
+        if len(xe) == 0:
+            print("no xenon photoabsorption entries, nothing to plot")
+            return xe
+        print(f"{label}: R {r.min():.2f} to {r.max():.2f} mm, Z {z.min():.2f} to {z.max():.2f} mm")
+
+        if plot:
+            fig, axes = plt.subplots(1, 2, figsize=(12, 12))
+
+            # Plot 1: R vs Z
+            _, _, _, im1 = axes[0].hist2d(r, z, bins=num_bins, range=[[0, 116], [200, 700]],
+                                          cmap="viridis", cmin=1)
+            axes[0].set_title(f"{label} ($R$ vs $Z$)")
+            axes[0].set_xlabel("$R$ [mm]")
+            axes[0].set_ylabel("$Z$ [mm]")
+            axes[0].set_xlim(0, 116)
+            axes[0].set_ylim(200, 700)
+            self.draw_bulk_box(axes[0], x_axis="r")
+            axes[0].legend(loc="upper right")
+            fig.colorbar(im1, ax=axes[0], label="Counts per bin")
+
+            # Plot 2: equal-volume bins (R^2 vs Z)
+            _, _, _, im2 = axes[1].hist2d(r ** 2, z, bins=num_bins, range=[[0, 116 ** 2], [200, 700]],
+                                          cmap="viridis", cmin=1)
+            axes[1].set_title(f"{label}, equal-volume bins ($R^2$ vs $Z$)")
+            axes[1].set_xlabel("$R^2$ [$mm^2$]")
+            axes[1].set_ylabel("$Z$ [mm]")
+            axes[1].set_xlim(0, 116 ** 2)
+            axes[1].set_ylim(200, 700)
+
+            def square_formatter(val, pos):
+                if val < 0:
+                    return "0"
+                base = np.sqrt(val)
+                if base.is_integer():
+                    return f"${int(base)}^2$"
+                return f"${base:.1f}^2$"
+
+            axes[1].xaxis.set_major_formatter(FuncFormatter(square_formatter))
+            self.draw_bulk_box(axes[1], x_axis="r2")
+            axes[1].legend(loc="upper right")
+            fig.colorbar(im2, ax=axes[1], label="Counts per bin")
+
+            plt.tight_layout()
+            plt.show()
+            tag = "_K" if k_shell_only else ""
+            # plt.savefig(self.plot_path + f"boundary_finder_xenon{tag}{self.out_tag}.pdf")
+        return xe
 
 
 
     def write_sims_results(self, plot= False):
+        self.print_event_numbers(self.merged_df_primary, "write_sims_results primary")
+        self.print_event_numbers(self.merged_df_all, "write_sims_results all")
 
 
-        # volume cut for both analysis
-        if self.volume=="":
-            volume_condition_primary = True
-            volume_condition_all = True
-        elif self.volume =="bulk":
-            volume_condition_primary = (self.merged_df_primary["X_post/mm"]**2+self.merged_df_primary["Y_post/mm"]**2 <= 12100)&self.merged_df_primary["Z_post/mm"].between(422, 422+170)
-            volume_condition_all = (
-                        self.merged_df_all["X_post/mm"] ** 2 + self.merged_df_all["Y_post/mm"] ** 2 <= 12100)&self.merged_df_all["Z_post/mm"].between(422, 422+170)
-        elif self.volume=="dome":
-            volume_condition_primary = (
-                        self.merged_df_primary["Z_post/mm"] >= 422+ 170)
-            volume_condition_all = (
-                self.merged_df_all["Z_post/mm"] >= 422 + 170)
-        else:
-            volume_condition_primary = True
-            volume_condition_all = True
-
-
+        # the volume cut is already applied in combine_df; here only the LAr rows are kept
+        lar_primary = self.merged_df_primary[self.merged_df_primary["Volume"] == "LAr_phys"]
+        lar_all = self.merged_df_all[self.merged_df_all["Volume"] == "LAr_phys"]
+        if lar_primary.empty:
+            raise ValueError(f"no primary LAr interactions left after the '{self.volume}' cut")
 
         # rate factor in mHz
 
         Rate_factor = self.gamma_rate * 1000 / (self.G4_events_gamma)
 
 
-        ER_Ar_primary = self.merged_df_primary[(self.merged_df_primary["Volume"] == "LAr_phys")&volume_condition_primary][
-                            "ER_near/eV"] / 1000  # in keV
+        ER_Ar_primary = lar_primary["ER_near/eV"] / 1000  # in keV
         # auto choose the range
         max_gamma_int = int(round(ER_Ar_primary.max())) + 100
         print(self.volume,self.source,'len', len(ER_Ar_primary),max_gamma_int)
-        max_x = self.merged_df_primary[(self.merged_df_primary["Volume"] == "LAr_phys")&volume_condition_primary][ "X_post/mm"].max()
-        max_y = self.merged_df_primary[(self.merged_df_primary["Volume"] == "LAr_phys") & volume_condition_primary][
-            "Y_post/mm"].max()
-        max_z = self.merged_df_primary[(self.merged_df_primary["Volume"] == "LAr_phys") & volume_condition_primary][
-            "Z_post/mm"].max()
-        min_z= self.merged_df_primary[(self.merged_df_primary["Volume"] == "LAr_phys") & volume_condition_primary][
-            "Z_post/mm"].min()
-        print(self.volume,self.source,"bounds", 'max_x', max_x, 'max_y',max_y,'max_z',max_z,"min_z",min_z)
+        print(self.volume, self.source, "bounds", 'max_x', lar_primary["X_post/mm"].max(),
+              'max_y', lar_primary["Y_post/mm"].max(), 'max_z', lar_primary["Z_post/mm"].max(),
+              "min_z", lar_primary["Z_post/mm"].min())
 
         hist_array_primary = [None]
         # hist_array[0] = np.histogram(ER_Ar, bins=100, range=(0, 1200))
@@ -1248,8 +1409,7 @@ class SN():
         print("total count* energy Co", cumulative_threshold_per_scatter_array_primary[0][0],
               cumulative_threshold_per_scatter_array_primary[0][0] / cumulative_threshold_array_primary[0][0])
 
-        ER_Ar_all = self.merged_df_all[(self.merged_df_all["Volume"] == "LAr_phys")&volume_condition_all][
-                        "ER_near/eV"] / 1000  # in keV
+        ER_Ar_all = lar_all["ER_near/eV"] / 1000  # in keV
 
         hist_array_all = [None]
         # hist_array[0] = np.histogram(ER_Ar, bins=100, range=(0, 1200))
@@ -1283,8 +1443,7 @@ class SN():
 
         print("all vs primary counts", cumulative_threshold_per_scatter_array_all[0][0],cumulative_threshold_per_scatter_array_primary[0][0])
         # output form, rate facotr to mHz, enenrgy edges, counts above the bin edge, counts* counts above the bin edge
-        with open(f"/lzdata/runzezhang/result/GR_sims/{self.source}{self.volume}_output_5E6_ERv2.pkl", "wb") as f:
-            pickle.dump(output_list, f)
+        self.save_output(output_list, doped=False)
 
         # plot the graph
         if plot:
@@ -1345,28 +1504,15 @@ class SN():
             ax[1, 3].set_title("CDF Per Energy Deposit All")
             ax[1, 3].set_xlim(0, max_gamma_int)
             ax[1, 3].set_yscale("log")
-
-            plt.savefig(self.plot_path + f"{self.source}{self.volume}_output_spectrum.pdf")
+            plt.show()
+            # plt.savefig(self.plot_path + f"{self.source}{self.volume}_output_spectrum{self.out_tag}.pdf")
 
     def write_doped_sims_results(self):
-        df = self.merged_df_phot
-        # get the volume cut (same as write_doped_sims_results_v2)
-        if self.volume=="":
-            volume_condition = True
-        elif self.volume =="bulk":
-            volume_condition = (df["X_post/mm"]**2+df["Y_post/mm"]**2 <= 12100)&(df["Z_post/mm"].between(422, 422+170))
-
-        elif self.volume=="dome":
-            volume_condition = (
-                        df["Z_post/mm"] >= 422+ 170)
-
-        else:
-            volume_condition = True
-
-        # rate factor in mHz (doped runs are normalised by G4_phot_gamma, set in read_files)
+        self.print_event_numbers(self.merged_df_phot, "write_doped_sims_results phot")
+        # rate factor in mHz (doped / photo-absorption runs are normalised by G4_phot_gamma)
 
         Rate_factor = self.gamma_rate * 1000 / (self.G4_phot_gamma)
-        ER_Ar = df[(df["Volume"] == "LAr_phys")&volume_condition]["PreKinetic/MeV"] * 1000  # in keV
+        ER_Ar = self.merged_df_phot[self.merged_df_phot["Volume"] == "LAr_phys"]["PreKinetic/MeV"] * 1000  # in keV
 
         hist_array = [None]
         # hist_array[0] = np.histogram(ER_Ar, bins=100, range=(0, 1200))
@@ -1392,29 +1538,17 @@ class SN():
 
         output_list = [Rate_factor ,hist_array, cumulative_threshold_per_scatter_array[0], cumulative_threshold_array[0]]
         # output form, rate facotr to mHz, enenrgy edges, counts above the bin edge, counts* counts above the bin edge
-        with open("/lzdata/runzezhang/result/GR_sims/Ba_doped_output.pkl", "wb") as f:
+        with open(f"/lzdata/runzezhang/result/GR_sims/Ba_doped_output{self.out_tag}.pkl", "wb") as f:
             pickle.dump(output_list, f)
 
     
     def write_doped_sims_results_v2(self, df, bin_start_mev=0.0, bin_end_mev=1.4, bin_width_mev=0.0001, plot= False):
+        self.print_event_numbers(df, "write_doped_sims_results_v2")
 
 
-        # get the volume cut
-        if self.volume=="":
-            volume_condition = True
-        elif self.volume =="bulk":
-            volume_condition = (df["X_post/mm"]**2+df["Y_post/mm"]**2 <= 12100)&(df["Z_post/mm"].between(422, 422+170))
-
-        elif self.volume=="dome":
-            volume_condition = (
-                        df["Z_post/mm"] >= 422+ 170)
-
-        else:
-            volume_condition = True
-
-
+        # the volume cut is already applied in combine_df
         # Filter out everything except gammas to ensure a clean starting dataset
-        gamma_df = df[(df["name"] == "gamma")&volume_condition].copy()
+        gamma_df = df[df["name"] == "gamma"].copy()
         # auto choose the range
         max_gamma = round(gamma_df["PreKinetic/MeV"].max(),1) +0.1
         bin_end_mev = max_gamma
@@ -1436,13 +1570,13 @@ class SN():
         compt_df["Energy_Deposited/keV"] = (compt_df["PreKinetic/MeV"] - compt_df["PostKinetic/MeV"]) * 1000.0
 
         # Randomly sample based on the calculated Xenon probability column
-        random_rolls = np.random.rand(len(compt_df))
+        random_rolls = np.random.default_rng(12345).random(len(compt_df))
         xe_compt_df = compt_df[random_rolls < compt_df["Target_PXe"]]
 
         # Create the Compton histogram using keV bins
         compt_counts, _ = np.histogram(xe_compt_df["Energy_Deposited/keV"], bins=bins_kev)
 
-        # Scale by 1/4 to represent the average of the 4 shells (K, L, M, N) evenly
+        # Keep the K-shell share of the Xe Compton scatters: 2 of the 54 Xe electrons are K-shell
         compt_counts_scaled = compt_counts *2/ 54.0
 
         # ------------------------------------------------------------------
@@ -1478,7 +1612,7 @@ class SN():
             plt.legend()
             # plt.grid(True, alpha=0.3)
             # plt.yscale('log', nonpositive='clip')  # Toggle off if you prefer a linear scale layout
-            plt.savefig(self.plot_path +f"{self.source}{self.volume}_doped_energy_dep.pdf")
+            plt.savefig(self.plot_path +f"{self.source}{self.volume}_doped_energy_dep{self.out_tag}.pdf")
             print('bin_width_kev', bin_width_kev)
 
         # ------------------------------------------------------------------
@@ -1493,7 +1627,7 @@ class SN():
         valid_be_df = all_xe_phot[all_xe_phot["Binding_Energy/keV"] > 0]
         if plot:
             plt.figure(figsize=(8, 5))
-            # 0.5 keV bins tracking up to 45 keV bounds
+            # 0.1 keV bins up to 45 keV
             be_bins_kev = np.arange(0.0, 45.0, 0.1)
 
             total_xe_compton_counts = len(xe_compt_df)
@@ -1513,14 +1647,14 @@ class SN():
                       label='Photoelectric (Xe All Shells)')
             plt.title("Reconstructed Photoelectric Binding Energy Spectrum (Xenon All Shells)")
             plt.xlabel("Binding Energy (keV)")
-            plt.ylabel(f"Counts  / {bin_width_kev:.1f} keV Bin")
+            plt.ylabel("Counts / 0.1 keV Bin")
             # plt.grid(True, alpha=0.3)
 
             # Reference guide line for the physical Xenon K-edge peak position
             # plt.axvline(x=34.56, color='r', linestyle=':', alpha=0.7, label='Expected Xe K-edge (~34.56 keV)')
             plt.legend()
             plt.yscale("log")
-            plt.savefig(self.plot_path+f"{self.source}{self.volume}_binding_energy_xe.pdf")
+            plt.savefig(self.plot_path+f"{self.source}{self.volume}_binding_energy_xe{self.out_tag}.pdf")
             print("BInding energy unique",valid_be_df["Binding_Energy/keV"].unique() )
 
 
@@ -1542,15 +1676,14 @@ class SN():
 
         cumulative_threshold_array[0] = np.array(
             [sum(energy_deposit_list[i:]) for i in range(len(energy_deposit_list))])
-        print("total count* energy Ba", cumulative_threshold_per_scatter_array[0][0],
+        print("total count* energy", cumulative_threshold_per_scatter_array[0][0],
               cumulative_threshold_per_scatter_array[0][0] / cumulative_threshold_array[0][0])
-        # doped runs are normalised by G4_phot_gamma (set in read_files)
+        # doped / photo-absorption runs are normalised by G4_phot_gamma (set in read_files)
         Rate_factor = self.gamma_rate * 1000 / (self.G4_phot_gamma)
         output_list = [Rate_factor, hist_array, cumulative_threshold_per_scatter_array[0],
                        cumulative_threshold_array[0]]
         # output form, rate facotr to mHz, enenrgy edges, counts above the bin edge, counts* counts above the bin edge
-        with open(f"/lzdata/runzezhang/result/GR_sims/{self.source}{self.volume}_doped_output_full_track.pkl", "wb") as f:
-            pickle.dump(output_list, f)
+        self.save_output(output_list, doped=True)
 
         return total_counts, bins_kev
     
@@ -1595,7 +1728,7 @@ class SN():
         # ax[0].grid(which="minor", linestyle=":", linewidth=0.5, alpha=0.4)
 
 
-        plt.savefig(self.plot_path + "Co_1E5_CF4_ER_perdepostion_cumulative_coldrate.pdf")
+        plt.savefig(self.plot_path + f"Co_1E5_CF4_ER_perdepostion_cumulative_coldrate{self.out_tag}.pdf")
     def read_ER_Ar_CF_1d_sum_rate(self):
         # calcualte sum of ER classified in Ar and CF4 per event
         # and sum rate is over both volume in Ar and CF4
@@ -1643,7 +1776,7 @@ class SN():
 
 
 
-        plt.savefig(self.plot_path + "Co_1E5_ER_coldrate.pdf")
+        plt.savefig(self.plot_path + f"Co_1E5_ER_coldrate{self.out_tag}.pdf")
     def read_ER_Ar_CF_1d_sum_counts(self):
         # calcualte sum counts of ER classified in Ar and CF4 per event
         # and sum rate is over both volume in Ar and CF4
@@ -1688,7 +1821,7 @@ class SN():
 
 
 
-        plt.savefig(self.plot_path + "Co_1E5_ER_counts.pdf")
+        plt.savefig(self.plot_path + f"Co_1E5_ER_counts{self.out_tag}.pdf")
 
     def read_ER_Ar_CF_1d_sum_rate_cummulative(self):
         # calcualte sum of ER classified in Ar and CF4 per event
@@ -1744,7 +1877,7 @@ class SN():
 
 
 
-        plt.savefig(self.plot_path + "Co_1E5_ER_coldrate_cumulative.pdf")
+        plt.savefig(self.plot_path + f"Co_1E5_ER_coldrate_cumulative{self.out_tag}.pdf")
 
     def read_ER_Ar_CF_2d_sum(self):
         # calcualte sum of ER classified in Ar and CF4 per event
@@ -1769,7 +1902,7 @@ class SN():
         # ax.set_ylim(-100, 800)
         cbar = plt.colorbar(sc[3], ax=ax)
         cbar.set_label("Counts(log)")
-        plt.savefig(self.plot_path + "Co_1E5_ER_density.pdf")
+        plt.savefig(self.plot_path + f"Co_1E5_ER_density{self.out_tag}.pdf")
 
 
 
@@ -1815,12 +1948,21 @@ class test_csv():
 
 
 if __name__=="__main__":
-    # sn = SN(doped=False, source="Cs", volume="")
-
-    sn = SN(doped=True, source="Cs", volume="bulk")
-    sn = SN(doped=True, source="Cs", volume="dome")
+    # sn = SN(doped=True, source="Cs", volume="bulk")
+    # sn = SN(doped=True, source="Cs", volume="dome")
     # sn = SN(doped=False, source="Cs", volume="bulk")
     # sn = SN(doped=False, source="Cs", volume="dome")
+    # sn = SN(doped=True, source="Cs", volume="")
+    # defaults: parallel=True, jar="new", cut="new", temperature=119.6
+    # (folders from sim_naming.chunk_paths; numbers of simulated events set by hand in read_files)
+    # sn = SN(doped=True, source="Cs", volume="bulk")                                   # parallel, doped
+    # sn = SN(doped=False, source="Cs", volume="bulk", parallel=False)                  # single run, new jar
+    # sn = SN(doped=False, source="Cs", volume="bulk", parallel=False, jar="old", cut="old")  # single, old jar
+    # sn = SN(doped=False, source="Cs", volume="bulk", jar="new", cut="new")            # check: old cut on new jar
+    # sn = SN(doped=True, source="Cs", volume="bulk", jar="new", cut="new")
+
+    sn = SN(doped=False, source="Co", volume="bulk", jar="new", cut="new")  # check: old cut on new jar
+    sn = SN(doped=True, source="Co", volume="bulk", jar="new", cut="new")
     #
     # sn = SN(doped=True, source="Co", volume="bulk")
     # sn = SN(doped=True, source="Co", volume="dome")

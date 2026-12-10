@@ -24,6 +24,7 @@ output (Expansion success(bool),  t_start_daq, t_compression , expansion_time)
  t_compression[ms]: compression time. This synchronize the trigger signal in all channels. It is when SERVO valve reaches 100% output
  in slowDAQ channel. It matches 800ms timestamp in acoustic channel with pre-trigger on and 40th camera image timestamp in camera chanle with pre-trigger on
  expansion_time[ms]: the difference between t_start and t_compression. 
+ v0.1 fixed the SlowDAQTexpansionFinding can crash because reading directory is wrong.
  
  
  Notice: 
@@ -42,8 +43,8 @@ def SlowDAQTexpansionFinding(ev, expansion=False,  t_start_daq=0, t_compression 
     try:
 
 
-        slowdaq_PT = data["slow_daq"]['PT1101']
-        slowdaq_Valve = data["slow_daq"]['SERVO3321_OUT']
+        slowdaq_PT = ev["slow_daq"]['PT1101']
+        slowdaq_Valve = ev["slow_daq"]['SERVO3321_OUT']
         slowdaq_time = [i * 10 for i in range(len(slowdaq_PT))]
 
         # find compression time
